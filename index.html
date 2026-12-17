@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>MAPCHAT PRO - ADM PLUS</title>
+    <title>MapChat — recados do seu bairro</title>
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
@@ -13,15 +13,36 @@
     <style>
         :root { --primary: #e74c3c; --admin: #2c3e50; --gold: #f1c40f; --shadow: 0 4px 15px rgba(0,0,0,0.15); }
         body { margin: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; overflow: hidden; background: #f4f4f4; }
-        #map { height: calc(100vh - 70px); width: 100%; margin-top: 35px; z-index: 1; }
-        .safety-banner { position: fixed; top: 0; width: 100%; background: rgba(44, 62, 80, 0.9); color: white; text-align: center; padding: 8px; font-size: 11px; z-index: 4000; backdrop-filter: blur(5px); font-weight: bold; }
+        #map { height: calc(100vh - 128px); width: 100%; margin-top: 58px; z-index: 1; }
+        .safety-banner { position: fixed; top: 0; width: 100%; min-height: 58px; box-sizing: border-box; background: rgba(44, 62, 80, 0.94); color: white; text-align: center; padding: 7px 12px; font-size: 11px; z-index: 4000; backdrop-filter: blur(5px); }
+        .safety-banner strong { display:block; font-size: 15px; }
+        .safety-banner span { display:block; margin-top:2px; font-weight: normal; opacity:.92; }
+        #loading-indicator { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 3500; background: white; color: var(--admin); padding: 9px 14px; border-radius: 999px; box-shadow: var(--shadow); font-size: 13px; font-weight: 600; }
+        #map-empty { position: fixed; top: 118px; left: 50%; transform: translateX(-50%); z-index: 1200; width: min(88%, 380px); background: rgba(255,255,255,.96); border-radius: 14px; padding: 16px; text-align: center; box-shadow: var(--shadow); display:none; }
+        .empty-state { background: white; border-radius: 14px; padding: 28px 18px; text-align: center; color: #555; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+        .empty-state strong { display:block; color: var(--admin); font-size: 17px; margin-bottom: 6px; }
+        .filtros { display:flex; gap:8px; overflow-x:auto; padding: 2px 2px 14px; scrollbar-width:none; }
+        .filtro-btn { flex:0 0 auto; border:1px solid #ddd; background:white; color:#555; border-radius:999px; padding:8px 12px; font-weight:600; cursor:pointer; }
+        .filtro-btn.active { background:var(--admin); color:white; border-color:var(--admin); }
+        .cat-badge { display:inline-block; color:white; border-radius:999px; padding:3px 9px; font-size:11px; font-weight:700; margin-bottom:8px; }
+        .card-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .acao-btn { border:none; background:#f1f3f5; color:#444; border-radius:999px; padding:7px 11px; cursor:pointer; font-weight:600; }
+        .denunciar-btn { margin-left:auto; background:none; color:#999; font-size:12px; }
+        .whatsapp-link { display:inline-block; margin:4px 0 10px; color:#128c4a; font-weight:700; text-decoration:none; }
+        .form-hint { font-size:12px; color:#666; line-height:1.45; }
+        .form-error { display:none; background:#fdecea; color:#922b21; border:1px solid #f5c6c0; padding:11px; border-radius:9px; font-size:14px; font-weight:600; }
+        .checkbox-row { display:flex; gap:9px; align-items:flex-start; font-size:14px; color:#444; }
+        .checkbox-row input { width:auto; margin-top:2px; }
+        select { width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; font-size:16px; box-sizing:border-box; background:white; }
+        .cat-marker { background:white; border:3px solid var(--primary); border-radius:50%; text-align:center; font-size:18px; line-height:30px; box-shadow:0 2px 7px rgba(0,0,0,.3); }
+        .locate-btn { width:34px; height:34px; background:white; border:none; border-radius:4px; box-shadow:0 1px 5px rgba(0,0,0,.4); cursor:pointer; font-size:18px; }
         
         /* Popup de Notificação Real-time */
         #push-notification { position: fixed; top: -100px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 400px; background: var(--admin); color: white; padding: 15px; border-radius: 15px; z-index: 10000; transition: 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow); }
         #push-notification.show { top: 50px; }
 
         .leaflet-popup-content-wrapper { border-radius: 15px; padding: 5px; box-shadow: var(--shadow); }
-        #mural-view { position: fixed; top: 0; left: 0; width: 100%; height: calc(100vh - 70px); background: #f8f9fa; z-index: 1500; display: none; overflow-y: auto; padding: 60px 20px 20px 20px; box-sizing: border-box; }
+        #mural-view { position: fixed; top: 0; left: 0; width: 100%; height: calc(100vh - 70px); background: #f8f9fa; z-index: 1500; display: none; overflow-y: auto; padding: 78px 20px 20px 20px; box-sizing: border-box; }
         .card-mural { background: #fff; padding: 18px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
         .card-comercial { border-left: 5px solid var(--gold); background: #fffdf0; }
         
@@ -50,17 +71,34 @@
         <button onclick="document.getElementById('push-notification').classList.remove('show')" style="background:none; border:none; color:white; font-size: 20px;">&times;</button>
     </div>
 
-    <div class="safety-banner">🔒 MENSAGENS ATIVAS NAS ÚLTIMAS 24H</div>
+    <div class="safety-banner"><strong>🗺️ MapChat — recados do seu bairro</strong><span>Deixe um recado no mapa, pode usar apelido. Os recados somem em 24h.</span></div>
+    <div id="loading-indicator">⏳ Carregando recados…</div>
+    <div id="map-empty"><strong>Nenhum recado por aqui ainda. Seja o primeiro!</strong><br><small>Toque em “Escrever recado” para deixar o seu.</small></div>
 
     <div id="entry-form">
         <h2 style="text-align: center; color: var(--admin);">Nova Postagem</h2>
-        <input type="text" id="user-name" placeholder="Seu Nome (opcional)" oninput="checkAdmin(this.value)">
-        <input type="tel" id="user-whatsapp" placeholder="WhatsApp (opcional)">
+        <label class="form-hint" for="user-name">Apelido (opcional) — aparece no recado</label>
+        <input type="text" id="user-name" placeholder="Ex.: Vizinho do Jardim Karla" maxlength="40" oninput="checkAdmin(this.value)">
+        <input type="tel" id="user-whatsapp" placeholder="WhatsApp (opcional, com DDD)" inputmode="tel" autocomplete="tel">
+        <label class="checkbox-row"><input type="checkbox" id="whatsapp-publico"> <span>Mostrar meu WhatsApp no recado</span></label>
+        <div class="form-hint">Se não marcar, seu número não aparece para ninguém no mapa nem no mural.</div>
+        <label class="form-hint" for="user-categoria">Categoria do recado</label>
+        <select id="user-categoria">
+            <option value="aviso">📢 Aviso</option>
+            <option value="vendo">🏷️ Vendo</option>
+            <option value="servico">🔧 Serviço</option>
+            <option value="achei-perdi">🔎 Achei/Perdi</option>
+            <option value="pet">🐾 Pet</option>
+            <option value="evento">🎉 Evento</option>
+            <option value="comercio">⭐ Comércio</option>
+        </select>
         <textarea id="user-msg" placeholder="O que está acontecendo aqui?" rows="3" maxlength="150" oninput="document.getElementById('char-count').innerText = this.value.length + ' / 150'"></textarea>
         <div style="font-size: 11px; color: #999; text-align: right;" id="char-count">0 / 150</div>
         
+        <div class="form-hint">📍 Ao publicar, usamos só sua região aproximada (cerca de 100 metros), não seu endereço exato.</div>
+        <div class="form-error" id="form-error" role="alert"></div>
         <button class="btn-entrar" id="btn-postar">PUBLICAR AGORA</button>
-        <button class="btn-voltar" onclick="fecharFormulario()">VOLTAR AO MAPA</button>
+        <button class="btn-voltar" onclick="fecharFormulario()">VOLTAR</button>
 
         <div id="admin-menu" style="display:none;" class="admin-panel">
             <div style="display:flex; justify-content: space-between; align-items: center;">
@@ -80,7 +118,19 @@
         </div>
     </div>
 
-    <div id="mural-view"><div id="lista-recados"></div></div>
+    <div id="mural-view">
+        <div class="filtros" id="filtros-categoria">
+            <button class="filtro-btn active" data-filtro="todas" onclick="setFiltroCategoria('todas')">Todas</button>
+            <button class="filtro-btn" data-filtro="aviso" onclick="setFiltroCategoria('aviso')">📢 Aviso</button>
+            <button class="filtro-btn" data-filtro="vendo" onclick="setFiltroCategoria('vendo')">🏷️ Vendo</button>
+            <button class="filtro-btn" data-filtro="servico" onclick="setFiltroCategoria('servico')">🔧 Serviço</button>
+            <button class="filtro-btn" data-filtro="achei-perdi" onclick="setFiltroCategoria('achei-perdi')">🔎 Achei/Perdi</button>
+            <button class="filtro-btn" data-filtro="pet" onclick="setFiltroCategoria('pet')">🐾 Pet</button>
+            <button class="filtro-btn" data-filtro="evento" onclick="setFiltroCategoria('evento')">🎉 Evento</button>
+            <button class="filtro-btn" data-filtro="comercio" onclick="setFiltroCategoria('comercio')">⭐ Comércio</button>
+        </div>
+        <div id="lista-recados"><div class="empty-state"><strong>⏳ Carregando recados…</strong></div></div>
+    </div>
     <div id="map"></div>
 
     <nav class="bottom-nav">
@@ -116,22 +166,102 @@
     
     let isModoComercial = false;
     let isModoGerenciar = false;
+    let abaAtual = 'mapa';
+    let abaAnteriorFormulario = 'mapa';
+    let filtroCategoria = 'todas';
+    let recadosCache = [];
+    let recadosCarregados = false;
+
+    const CATEGORIAS = {
+        'aviso': { rotulo: 'Aviso', icone: '📢', cor: '#2980b9' },
+        'vendo': { rotulo: 'Vendo', icone: '🏷️', cor: '#27ae60' },
+        'servico': { rotulo: 'Serviço', icone: '🔧', cor: '#8e44ad' },
+        'achei-perdi': { rotulo: 'Achei/Perdi', icone: '🔎', cor: '#d35400' },
+        'pet': { rotulo: 'Pet', icone: '🐾', cor: '#c2185b' },
+        'evento': { rotulo: 'Evento', icone: '🎉', cor: '#16a085' },
+        'comercio': { rotulo: 'Comércio', icone: '⭐', cor: '#b7950b' }
+    };
+
+    function escaparHtml(valor) {
+        return String(valor ?? '').replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+    }
+    function categoriaDe(val) {
+        if (val && CATEGORIAS[val.categoria]) return val.categoria;
+        return val && val.tipo === 'comercial' ? 'comercio' : 'aviso';
+    }
+    function whatsappDigitos(valor) { return String(valor || '').replace(/\D/g, ''); }
+    function whatsappPublicoHtml(val) {
+        if (!val || val.whatsappPublico !== true) return '';
+        const digitos = whatsappDigitos(val.whatsapp);
+        if (digitos.length < 10 || digitos.length > 13) return '';
+        const numeroLink = digitos.length <= 11 ? '55' + digitos : digitos;
+        return `<br><a class="whatsapp-link" href="https://wa.me/${numeroLink}" target="_blank" rel="noopener noreferrer">💬 Chamar no WhatsApp</a>`;
+    }
+    function idsDenunciados() {
+        try { return JSON.parse(localStorage.getItem('mapchat_denunciados') || '[]'); }
+        catch (e) { return []; }
+    }
+    function mostrarErroFormulario(texto, campoId) {
+        const erro = document.getElementById('form-error');
+        erro.textContent = texto;
+        erro.style.display = 'block';
+        if (campoId) document.getElementById(campoId).focus();
+    }
+    function limparErroFormulario() {
+        const erro = document.getElementById('form-error');
+        erro.textContent = '';
+        erro.style.display = 'none';
+    }
 
     const map = L.map('map', { zoomControl: false }).setView([-25.44, -49.12], 13);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    const controleLocalizacao = L.control({ position: 'topright' });
+    controleLocalizacao.onAdd = () => {
+        const botao = L.DomUtil.create('button', 'locate-btn');
+        botao.type = 'button';
+        botao.title = 'Minha localização';
+        botao.setAttribute('aria-label', 'Minha localização');
+        botao.textContent = '◎';
+        L.DomEvent.disableClickPropagation(botao);
+        botao.addEventListener('click', () => {
+            if (!navigator.geolocation) return alert('Seu aparelho não oferece localização neste navegador.');
+            botao.textContent = '…';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => { botao.textContent = '◎'; map.setView([pos.coords.latitude, pos.coords.longitude], 15); },
+                () => { botao.textContent = '◎'; alert('Não consegui acessar sua localização. Ative a localização/GPS do aparelho e permita o acesso para este site nas configurações do navegador.'); },
+                { timeout: 10000 }
+            );
+        });
+        return botao;
+    };
+    controleLocalizacao.addTo(map);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
     const markersCluster = L.markerClusterGroup();
     map.addLayer(markersCluster);
 
-    window.abrirPostagem = () => { 
+    window.abrirPostagem = () => {
+        abaAnteriorFormulario = abaAtual;
+        limparErroFormulario();
         document.getElementById('entry-form').style.display = 'flex';
         document.getElementById('entry-form').className = "animate__animated animate__slideInUp";
     };
-    window.fecharFormulario = () => { document.getElementById('entry-form').style.display = 'none'; };
     window.switchTab = (tab) => {
+        abaAtual = tab;
+        document.getElementById('entry-form').style.display = 'none';
         document.getElementById('mural-view').style.display = tab === 'mural' ? 'block' : 'none';
         document.getElementById('btn-nav-mapa').classList.toggle('active', tab === 'mapa');
         document.getElementById('btn-nav-mural').classList.toggle('active', tab === 'mural');
-        if(tab === 'mapa') fecharFormulario();
+        if (tab === 'mapa') setTimeout(() => map.invalidateSize(), 50);
+    };
+    window.fecharFormulario = () => { switchTab(abaAnteriorFormulario); };
+    window.setFiltroCategoria = (categoria) => {
+        filtroCategoria = categoria;
+        document.querySelectorAll('#filtros-categoria .filtro-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.filtro === categoria);
+        });
+        renderizarRecados();
     };
 
     window.checkAdmin = (val) => {
@@ -143,6 +273,7 @@
         const lb = document.getElementById('label-mod');
         lb.innerText = isModoGerenciar ? "Moderação: Ativado" : "Moderação: Não Ativado";
         lb.className = isModoGerenciar ? "status-badge status-on" : "status-badge status-off";
+        renderizarRecados();
     };
 
     window.setPostComercial = () => { 
@@ -192,27 +323,52 @@
     document.getElementById('btn-postar').addEventListener('click', async () => {
         const btn = document.getElementById('btn-postar');
         const nomeRaw = document.getElementById('user-name').value;
-        const zap = document.getElementById('user-whatsapp').value;
-        const msg = document.getElementById('user-msg').value;
+        const zap = document.getElementById('user-whatsapp').value.trim();
+        const zapDigitos = whatsappDigitos(zap);
+        const mostrarZap = document.getElementById('whatsapp-publico').checked;
+        const categoriaSelecionada = document.getElementById('user-categoria').value;
+        const msg = document.getElementById('user-msg').value.trim();
 
-        if(!msg) return alert("Preencha a mensagem!");
+        limparErroFormulario();
+        if (!msg) {
+            mostrarErroFormulario('⚠️ Escreva seu recado antes de publicar.', 'user-msg');
+            return;
+        }
+        if (zap && (zapDigitos.length < 10 || zapDigitos.length > 13)) {
+            mostrarErroFormulario('⚠️ Confira o WhatsApp: informe DDD + número (10 a 13 dígitos) ou deixe o campo vazio.', 'user-whatsapp');
+            return;
+        }
+        if (mostrarZap && !zap) {
+            mostrarErroFormulario('⚠️ Você marcou para mostrar o WhatsApp, mas não informou o número.', 'user-whatsapp');
+            return;
+        }
+        if (!navigator.geolocation) {
+            mostrarErroFormulario('⚠️ Este navegador não oferece localização, então não é possível fixar o recado no mapa.');
+            return;
+        }
 
         const hoje = new Date().toLocaleDateString();
         const limitInfo = JSON.parse(localStorage.getItem('mapchat_limit') || '{"data":"","qtd":0}');
-        if(limitInfo.data === hoje && limitInfo.qtd >= 3 && !nomeRaw.includes(ADMIN_KEY)) return alert("Limite diário atingido!");
+        if (limitInfo.data === hoje && limitInfo.qtd >= 3 && !nomeRaw.includes(ADMIN_KEY)) {
+            mostrarErroFormulario('⚠️ Limite de 3 recados por dia atingido. Volte amanhã!');
+            return;
+        }
 
         btn.disabled = true;
         btn.innerText = "PUBLICANDO...";
+        const restaurarBotao = () => { btn.disabled = false; btn.innerText = "PUBLICAR AGORA"; };
 
         navigator.geolocation.getCurrentPosition(async (pos) => {
             const dados = {
                 nome: (nomeRaw.replace(ADMIN_KEY, "").trim()) || "Anônimo",
                 whatsapp: zap,
+                whatsappPublico: mostrarZap,
                 recado: msg,
+                categoria: isModoComercial ? 'comercio' : categoriaSelecionada,
                 tipo: isModoComercial ? 'comercial' : 'normal',
                 likes: 0,
-                lat: pos.coords.latitude,
-                lng: pos.coords.longitude,
+                lat: Math.round(pos.coords.latitude * 1000) / 1000,
+                lng: Math.round(pos.coords.longitude * 1000) / 1000,
                 timestamp: Timestamp.now()
             };
 
@@ -220,43 +376,139 @@
                 await addDoc(collection(db, "pins"), dados);
                 fetch(URL_PLANILHA, { method: 'POST', mode: 'no-cors', body: JSON.stringify(dados) });
                 localStorage.setItem('mapchat_limit', JSON.stringify({ data: hoje, qtd: limitInfo.data === hoje ? limitInfo.qtd + 1 : 1 }));
-                
+
                 isModoComercial = false;
+                const lbCom = document.getElementById('label-com');
+                lbCom.innerText = "Comercial: Não Ativado";
+                lbCom.className = "status-badge status-off";
                 document.getElementById('user-msg').value = "";
+                document.getElementById('char-count').innerText = "0 / 150";
                 fecharFormulario();
-            } catch (err) { alert("Erro."); }
-            btn.disabled = false;
-            btn.innerText = "PUBLICAR AGORA";
-        }, () => { alert("Ative o GPS."); btn.disabled = false; });
+            } catch (err) {
+                mostrarErroFormulario('⚠️ Não foi possível publicar agora. Confira sua internet e tente de novo.');
+            }
+            restaurarBotao();
+        }, (erroGeo) => {
+            restaurarBotao();
+            if (erroGeo && erroGeo.code === 1) {
+                mostrarErroFormulario('⚠️ Localização não permitida. Para publicar, ative o GPS/localização do aparelho e permita o acesso à localização para este site nas configurações do navegador, depois tente de novo. Usamos só sua região aproximada.');
+            } else if (erroGeo && erroGeo.code === 3) {
+                mostrarErroFormulario('⚠️ A localização demorou demais. Verifique se o GPS está ligado e tente novamente.');
+            } else {
+                mostrarErroFormulario('⚠️ Não consegui obter sua localização. Verifique se o GPS está ligado e tente novamente.');
+            }
+        }, { timeout: 12000, maximumAge: 60000 });
     });
+
+    window.compartilharRecado = async (id) => {
+        const item = recadosCache.find((r) => r.id === id);
+        if (!item) return;
+        const cat = CATEGORIAS[categoriaDe(item.val)];
+        const texto = `${cat.icone} ${cat.rotulo} no MapChat\n${item.val.recado || ''}\n— ${item.val.nome || 'Anônimo'}`;
+        const url = window.location.href.split('#')[0];
+        if (navigator.share) {
+            try { await navigator.share({ title: 'MapChat — recados do seu bairro', text: texto, url }); return; }
+            catch (e) { if (e && e.name === 'AbortError') return; }
+        }
+        try {
+            await navigator.clipboard.writeText(texto + '\n' + url);
+            alert('Recado copiado! É só colar onde quiser compartilhar.');
+        } catch (e) {
+            prompt('Copie o recado para compartilhar:', texto + '\n' + url);
+        }
+    };
+
+    window.denunciarRecado = (id) => {
+        if (!confirm('Denunciar este recado? Ele será ocultado neste aparelho.')) return;
+        const denunciados = idsDenunciados();
+        if (!denunciados.includes(id)) denunciados.push(id);
+        localStorage.setItem('mapchat_denunciados', JSON.stringify(denunciados));
+        renderizarRecados();
+        alert('Obrigado pelo aviso. O recado foi ocultado neste aparelho.');
+    };
+
+    function renderizarRecados() {
+        if (!recadosCarregados) return;
+        document.getElementById('loading-indicator').style.display = 'none';
+        const denunciados = idsDenunciados();
+        const curtidos = JSON.parse(localStorage.getItem('mapchat_curtidos') || '[]');
+        const visiveis = recadosCache.filter((item) => !denunciados.includes(item.id));
+        const filtrados = filtroCategoria === 'todas'
+            ? visiveis
+            : visiveis.filter((item) => categoriaDe(item.val) === filtroCategoria);
+
+        document.getElementById('map-empty').style.display = visiveis.length === 0 ? 'block' : 'none';
+
+        markersCluster.clearLayers();
+        visiveis.forEach(({ id, val }) => {
+            const cat = CATEGORIAS[categoriaDe(val)];
+            const jaCurti = curtidos.includes(id);
+            const icone = L.divIcon({
+                className: '',
+                html: `<div class="cat-marker" style="border-color:${cat.cor}">${cat.icone}</div>`,
+                iconSize: [36, 36],
+                iconAnchor: [18, 18]
+            });
+            if (typeof val.lat === 'number' && typeof val.lng === 'number') {
+                const marker = L.marker([val.lat, val.lng], { icon: icone });
+                marker.bindPopup(
+                    `<span class="cat-badge" style="background:${cat.cor}">${cat.icone} ${cat.rotulo}</span><br>` +
+                    `<b>${escaparHtml(val.nome || 'Anônimo')}</b><p>${escaparHtml(val.recado || '')}</p>` +
+                    whatsappPublicoHtml(val) +
+                    `<br><button class="acao-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${Number(val.likes) || 0}</button>`
+                );
+                markersCluster.addLayer(marker);
+            }
+        });
+
+        const lista = document.getElementById('lista-recados');
+        if (filtrados.length === 0) {
+            lista.innerHTML = visiveis.length === 0
+                ? '<div class="empty-state"><strong>Nenhum recado por aqui ainda. Seja o primeiro!</strong>Toque no botão vermelho e deixe um recado para o bairro.</div>'
+                : '<div class="empty-state"><strong>Nenhum recado nesta categoria ainda.</strong>Que tal deixar o primeiro?</div>';
+            return;
+        }
+
+        lista.innerHTML = filtrados.map(({ id, val }) => {
+            const cat = CATEGORIAS[categoriaDe(val)];
+            const jaCurti = curtidos.includes(id);
+            const isCom = val.tipo === 'comercial';
+            return `
+                <div class="card-mural ${isCom ? 'card-comercial' : ''}" style="border-left:5px solid ${cat.cor}">
+                    <span class="cat-badge" style="background:${cat.cor}">${cat.icone} ${cat.rotulo}</span><br>
+                    <strong>${escaparHtml(val.nome || 'Anônimo')}</strong>
+                    <p>${escaparHtml(val.recado || '')}</p>
+                    ${whatsappPublicoHtml(val)}
+                    <div class="card-actions">
+                        <button class="acao-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${Number(val.likes) || 0}</button>
+                        <button class="acao-btn" onclick="compartilharRecado('${id}')">↗ Compartilhar</button>
+                        ${isModoGerenciar ? `<button class="acao-btn" onclick="apagarPin('${id}')" style="color:red;">Excluir</button>` : ''}
+                        <button class="acao-btn denunciar-btn" onclick="denunciarRecado('${id}')">Denunciar</button>
+                    </div>
+                </div>`;
+        }).join('');
+    }
 
     const corte24h = Timestamp.fromMillis(Date.now() - (24 * 60 * 60 * 1000));
     onSnapshot(query(collection(db, "pins"), where("timestamp", ">", corte24h)), (snap) => {
-        markersCluster.clearLayers();
-        document.getElementById('lista-recados').innerHTML = "";
-        const curtidos = JSON.parse(localStorage.getItem('mapchat_curtidos') || '[]');
-        
-        snap.forEach(d => {
-            const val = d.data();
-            const id = d.id;
-            const jaCurti = curtidos.includes(id);
-            const isCom = val.tipo === 'comercial';
-            const iconUrl = isCom ? 'https://cdn-icons-png.flaticon.com/512/1169/1169908.png' : 'https://cdn-icons-png.flaticon.com/512/3177/3177361.png';
-            
-            const marker = L.marker([val.lat, val.lng], { icon: L.icon({iconUrl, iconSize:[35,35]}) });
-            marker.bindPopup(`<b>${val.nome}</b><p>${val.recado}</p><button class="like-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${val.likes || 0}</button>`);
-            markersCluster.addLayer(marker);
-
-            document.getElementById('lista-recados').innerHTML += `
-                <div class="card-mural ${isCom ? 'card-comercial' : ''}">
-                    <strong>${isCom ? '⭐ ' : ''}${val.nome}</strong>
-                    <p>${val.recado}</p>
-                    <div style="display:flex; justify-content: space-between; align-items: center;">
-                        <button class="like-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${val.likes || 0}</button>
-                        ${isModoGerenciar ? `<button onclick="apagarPin('${id}')" style="color:red; border:none; background:none;">Excluir</button>` : ''}
-                    </div>
-                </div>`;
+        recadosCache = [];
+        snap.forEach((d) => recadosCache.push({ id: d.id, val: d.data() }));
+        recadosCache.sort((a, b) => {
+            const comA = a.val.tipo === 'comercial' ? 0 : 1;
+            const comB = b.val.tipo === 'comercial' ? 0 : 1;
+            if (comA !== comB) return comA - comB;
+            const tA = a.val.timestamp && a.val.timestamp.toMillis ? a.val.timestamp.toMillis() : 0;
+            const tB = b.val.timestamp && b.val.timestamp.toMillis ? b.val.timestamp.toMillis() : 0;
+            return tB - tA;
         });
+        recadosCarregados = true;
+        renderizarRecados();
+    }, () => {
+        recadosCarregados = true;
+        recadosCache = [];
+        renderizarRecados();
+        document.getElementById('lista-recados').innerHTML =
+            '<div class="empty-state"><strong>Não consegui carregar os recados agora.</strong>Confira sua internet e recarregue a página.</div>';
     });
 </script>
 </body>

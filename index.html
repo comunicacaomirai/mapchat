@@ -62,6 +62,10 @@
         .status-badge { font-size: 9px; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; font-weight: bold; }
         .status-on { background: #2ecc71; color: white; }
         .status-off { background: #95a5a6; color: white; }
+        .admin-link { align-self:center; background:none; border:none; color:#bbb; font-size:12px; cursor:pointer; padding:10px; }
+        #admin-login-modal { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:10001; display:none; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; }
+        .admin-login-box { background:white; border-radius:16px; padding:24px; width:100%; max-width:360px; display:flex; flex-direction:column; gap:12px; box-shadow:var(--shadow); }
+        .admin-login-box h3 { margin:0; text-align:center; color:var(--admin); }
     </style>
 </head>
 <body>
@@ -78,7 +82,7 @@
     <div id="entry-form">
         <h2 style="text-align: center; color: var(--admin);">Nova Postagem</h2>
         <label class="form-hint" for="user-name">Apelido (opcional) — aparece no recado</label>
-        <input type="text" id="user-name" placeholder="Ex.: Vizinho do Jardim Karla" maxlength="40" oninput="checkAdmin(this.value)">
+        <input type="text" id="user-name" placeholder="Ex.: Vizinho do Jardim Karla" maxlength="40">
         <input type="tel" id="user-whatsapp" placeholder="WhatsApp (opcional, com DDD)" inputmode="tel" autocomplete="tel">
         <label class="checkbox-row"><input type="checkbox" id="whatsapp-publico"> <span>Mostrar meu WhatsApp no recado</span></label>
         <div class="form-hint">Se não marcar, seu número não aparece para ninguém no mapa nem no mural.</div>
@@ -115,6 +119,22 @@
             </div>
             
             <button onclick="enviarPushGlobal()" style="width:100%; margin-top:10px; padding:10px; background: var(--admin); color:white; border:none; border-radius:8px; font-size:11px; font-weight:bold;">🚀 ENVIAR AVISO POPUP PARA TODOS</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+                <small id="admin-email" style="color:#666;"></small>
+                <button onclick="sairAdmin()" style="padding:7px 12px; font-size:11px; background:#ecf0f1; border:none; border-radius:6px; cursor:pointer; font-weight:bold;">Sair</button>
+            </div>
+        </div>
+        <button type="button" class="admin-link" id="btn-admin-abrir" onclick="abrirLoginAdmin()">Admin</button>
+    </div>
+
+    <div id="admin-login-modal" role="dialog" aria-label="Login do administrador">
+        <div class="admin-login-box">
+            <h3>🔐 Área do administrador</h3>
+            <input type="email" id="admin-login-email" placeholder="E-mail" autocomplete="username">
+            <input type="password" id="admin-login-senha" placeholder="Senha" autocomplete="current-password">
+            <div class="form-error" id="admin-login-erro" role="alert"></div>
+            <button class="btn-entrar" id="btn-admin-login" onclick="fazerLoginAdmin()">ENTRAR</button>
+            <button class="btn-voltar" onclick="fecharLoginAdmin()">CANCELAR</button>
         </div>
     </div>
 
@@ -148,7 +168,8 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, addDoc, onSnapshot, query, where, Timestamp, doc, deleteDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, onSnapshot, query, where, Timestamp, serverTimestamp, doc, deleteDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyAIO2x_OKrctSsNltwSIFqWnZIS2qKrRTQ",
@@ -161,7 +182,8 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-    const ADMIN_KEY = "MIRAI2026";
+    const auth = getAuth(app);
+    let usuarioAdmin = null; // preenchido pelo Firebase Auth quando o admin faz login
     const URL_PLANILHA = "https://script.google.com/macros/s/AKfycbzPS1Un54LZBfG7UZF6c1Gfdpfp7-Pq3Pm9MZr5pID1fQaLHAxXtKGOeZ77XNauYhfg/exec";
     
     let isModoComercial = false;
@@ -264,11 +286,67 @@
         renderizarRecados();
     };
 
-    window.checkAdmin = (val) => {
-        document.getElementById('admin-menu').style.display = val.includes(ADMIN_KEY) ? 'block' : 'none';
+    // --- Painel admin protegido por Firebase Authentication (e-mail/senha) ---
+    // Nenhuma senha fica no código: quem decide o acesso é o Firebase Auth,
+    // e as regras do Firestore barram exclusão/comercial/push sem login.
+    function atualizarUIAdmin() {
+        const logado = !!usuarioAdmin;
+        document.getElementById('admin-menu').style.display = logado ? 'block' : 'none';
+        document.getElementById('btn-admin-abrir').style.display = logado ? 'none' : 'block';
+        document.getElementById('admin-email').textContent = logado ? usuarioAdmin.email : '';
+        if (!logado) {
+            isModoComercial = false;
+            isModoGerenciar = false;
+            const lbMod = document.getElementById('label-mod');
+            lbMod.innerText = "Moderação: Não Ativado"; lbMod.className = "status-badge status-off";
+            const lbCom = document.getElementById('label-com');
+            lbCom.innerText = "Comercial: Não Ativado"; lbCom.className = "status-badge status-off";
+        }
+        renderizarRecados();
+    }
+    onAuthStateChanged(auth, (user) => { usuarioAdmin = user; atualizarUIAdmin(); });
+
+    window.abrirLoginAdmin = () => {
+        document.getElementById('admin-login-erro').style.display = 'none';
+        document.getElementById('admin-login-modal').style.display = 'flex';
+        document.getElementById('admin-login-email').focus();
+    };
+    window.fecharLoginAdmin = () => {
+        document.getElementById('admin-login-modal').style.display = 'none';
+        document.getElementById('admin-login-senha').value = '';
+    };
+    window.fazerLoginAdmin = async () => {
+        const email = document.getElementById('admin-login-email').value.trim();
+        const senha = document.getElementById('admin-login-senha').value;
+        const erro = document.getElementById('admin-login-erro');
+        const btn = document.getElementById('btn-admin-login');
+        erro.style.display = 'none';
+        if (!email || !senha) {
+            erro.textContent = '⚠️ Informe e-mail e senha.';
+            erro.style.display = 'block';
+            return;
+        }
+        btn.disabled = true; btn.innerText = 'ENTRANDO...';
+        try {
+            await signInWithEmailAndPassword(auth, email, senha);
+            fecharLoginAdmin();
+            alert('Login de administrador feito! O painel está liberado no formulário de recado.');
+        } catch (e) {
+            erro.textContent = '⚠️ Não foi possível entrar. Confira o e-mail e a senha e tente de novo.';
+            erro.style.display = 'block';
+        }
+        btn.disabled = false; btn.innerText = 'ENTRAR';
+    };
+    document.getElementById('admin-login-senha').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') fazerLoginAdmin();
+    });
+    window.sairAdmin = async () => {
+        try { await signOut(auth); } catch (e) {}
+        alert('Você saiu da área do administrador.');
     };
 
-    window.toggleModoGerenciar = () => { 
+    window.toggleModoGerenciar = () => {
+        if (!usuarioAdmin) return;
         isModoGerenciar = !isModoGerenciar; 
         const lb = document.getElementById('label-mod');
         lb.innerText = isModoGerenciar ? "Moderação: Ativado" : "Moderação: Não Ativado";
@@ -276,7 +354,8 @@
         renderizarRecados();
     };
 
-    window.setPostComercial = () => { 
+    window.setPostComercial = () => {
+        if (!usuarioAdmin) return;
         isModoComercial = !isModoComercial; 
         const lb = document.getElementById('label-com');
         lb.innerText = isModoComercial ? "Comercial: Ativado" : "Comercial: Não Ativado";
@@ -284,13 +363,14 @@
     };
 
     window.enviarPushGlobal = async () => {
+        if (!usuarioAdmin) return alert("Faça login como administrador para enviar avisos.");
         const texto = document.getElementById('user-msg').value;
         if(!texto) return alert("Escreva o aviso no campo de mensagem primeiro!");
         
         try {
             await addDoc(collection(db, "notificacoes"), {
                 mensagem: texto,
-                timestamp: Timestamp.now()
+                timestamp: serverTimestamp()
             });
             alert("Popup enviado para todos os usuários online!");
         } catch (e) { alert("Erro ao enviar popup."); }
@@ -308,7 +388,7 @@
         });
     });
 
-    window.apagarPin = async (id) => { if(confirm("Apagar permanentemente?")) await deleteDoc(doc(db, "pins", id)); };
+    window.apagarPin = async (id) => { if (!usuarioAdmin) return; if(confirm("Apagar permanentemente?")) await deleteDoc(doc(db, "pins", id)); };
 
     window.darLike = async (id) => {
         let curtidos = JSON.parse(localStorage.getItem('mapchat_curtidos') || '[]');
@@ -349,7 +429,7 @@
 
         const hoje = new Date().toLocaleDateString();
         const limitInfo = JSON.parse(localStorage.getItem('mapchat_limit') || '{"data":"","qtd":0}');
-        if (limitInfo.data === hoje && limitInfo.qtd >= 3 && !nomeRaw.includes(ADMIN_KEY)) {
+        if (limitInfo.data === hoje && limitInfo.qtd >= 3 && !usuarioAdmin) {
             mostrarErroFormulario('⚠️ Limite de 3 recados por dia atingido. Volte amanhã!');
             return;
         }
@@ -360,21 +440,21 @@
 
         navigator.geolocation.getCurrentPosition(async (pos) => {
             const dados = {
-                nome: (nomeRaw.replace(ADMIN_KEY, "").trim()) || "Anônimo",
-                whatsapp: zap,
+                nome: nomeRaw.trim() || "Anônimo",
+                whatsapp: mostrarZap ? zap : '', // só guarda o número se a pessoa autorizar mostrar
                 whatsappPublico: mostrarZap,
                 recado: msg,
-                categoria: isModoComercial ? 'comercio' : categoriaSelecionada,
-                tipo: isModoComercial ? 'comercial' : 'normal',
+                categoria: (usuarioAdmin && isModoComercial) ? 'comercio' : categoriaSelecionada,
+                tipo: (usuarioAdmin && isModoComercial) ? 'comercial' : 'normal',
                 likes: 0,
                 lat: Math.round(pos.coords.latitude * 1000) / 1000,
                 lng: Math.round(pos.coords.longitude * 1000) / 1000,
-                timestamp: Timestamp.now()
+                timestamp: serverTimestamp() // horário do servidor, exigido pelas regras
             };
 
             try {
                 await addDoc(collection(db, "pins"), dados);
-                fetch(URL_PLANILHA, { method: 'POST', mode: 'no-cors', body: JSON.stringify(dados) });
+                fetch(URL_PLANILHA, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dados, timestamp: new Date().toISOString() }) });
                 localStorage.setItem('mapchat_limit', JSON.stringify({ data: hoje, qtd: limitInfo.data === hoje ? limitInfo.qtd + 1 : 1 }));
 
                 isModoComercial = false;
@@ -482,7 +562,7 @@
                     <div class="card-actions">
                         <button class="acao-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${Number(val.likes) || 0}</button>
                         <button class="acao-btn" onclick="compartilharRecado('${id}')">↗ Compartilhar</button>
-                        ${isModoGerenciar ? `<button class="acao-btn" onclick="apagarPin('${id}')" style="color:red;">Excluir</button>` : ''}
+                        ${(usuarioAdmin && isModoGerenciar) ? `<button class="acao-btn" onclick="apagarPin('${id}')" style="color:red;">Excluir</button>` : ''}
                         <button class="acao-btn denunciar-btn" onclick="denunciarRecado('${id}')">Denunciar</button>
                     </div>
                 </div>`;

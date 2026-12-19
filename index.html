@@ -37,6 +37,12 @@
         .acao-btn { border:none; background:#f1f3f5; color:#444; border-radius:999px; padding:7px 11px; cursor:pointer; font-weight:600; }
         .denunciar-btn { margin-left:auto; background:none; color:#999; font-size:12px; }
         .whatsapp-link { display:inline-block; margin:4px 0 10px; color:#128c4a; font-weight:700; text-decoration:none; }
+        .foto-recado { display:block; width:100%; max-height:320px; object-fit:cover; border-radius:10px; margin:8px 0; }
+        .foto-popup { max-width:220px; max-height:220px; }
+        .foto-picker { display:flex; align-items:center; justify-content:center; gap:8px; border:2px dashed #bbb; border-radius:10px; padding:14px; color:#555; font-weight:700; cursor:pointer; text-align:center; }
+        #foto-preview-wrap { display:none; }
+        #foto-preview { width:100%; max-height:240px; object-fit:cover; border-radius:10px; }
+        #btn-remover-foto { margin-top:8px; border:none; background:#fdecea; color:#922b21; border-radius:8px; padding:9px 12px; font-weight:700; cursor:pointer; }
         .form-hint { font-size:12px; color:#666; line-height:1.45; }
         .form-error { display:none; background:#fdecea; color:#922b21; border:1px solid #f5c6c0; padding:11px; border-radius:9px; font-size:14px; font-weight:600; }
         .checkbox-row { display:flex; gap:9px; align-items:flex-start; font-size:14px; color:#444; }
@@ -106,6 +112,13 @@
         </select>
         <textarea id="user-msg" placeholder="O que está acontecendo aqui?" rows="3" maxlength="150" oninput="document.getElementById('char-count').innerText = this.value.length + ' / 150'"></textarea>
         <div style="font-size: 11px; color: #999; text-align: right;" id="char-count">0 / 150</div>
+        <label class="foto-picker" for="user-foto">📷 Adicionar uma foto (opcional)</label>
+        <input type="file" id="user-foto" accept="image/*" style="display:none;">
+        <div id="foto-preview-wrap">
+            <img id="foto-preview" alt="Prévia da foto do recado">
+            <button type="button" id="btn-remover-foto">Remover foto</button>
+        </div>
+        <div class="form-hint">A foto é reduzida automaticamente antes de enviar. Não envie foto com documento, placa ou rosto de criança.</div>
         
         <div class="form-hint">📍 Ao publicar, usamos só sua região aproximada (cerca de 100 metros), não seu endereço exato.</div>
         <div class="form-error" id="form-error" role="alert"></div>
@@ -191,6 +204,10 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
+    // Fotos ficam no Cloudinary (plano gratuito, sem cartão).
+    // Estes dois valores são públicos por natureza; NUNCA colocar API Secret aqui.
+    const CLOUDINARY_CLOUD_NAME = 'np0pxk3s';
+    const CLOUDINARY_UPLOAD_PRESET = 'mapchat_recados';
     let usuarioAdmin = null; // preenchido pelo Firebase Auth quando o admin faz login
     const URL_PLANILHA = "https://script.google.com/macros/s/AKfycbzPS1Un54LZBfG7UZF6c1Gfdpfp7-Pq3Pm9MZr5pID1fQaLHAxXtKGOeZ77XNauYhfg/exec";
     
@@ -201,6 +218,8 @@
     let filtroCategoria = 'todas';
     let recadosCache = [];
     let recadosCarregados = false;
+    let fotoRecadoBlob = null;
+    let fotoPreviewUrl = null;
 
     const CATEGORIAS = {
         'aviso': { rotulo: 'Aviso', icone: '📢', cor: '#2980b9' },
@@ -229,6 +248,49 @@
         const numeroLink = digitos.length <= 11 ? '55' + digitos : digitos;
         return `<br><a class="whatsapp-link" href="https://wa.me/${numeroLink}" target="_blank" rel="noopener noreferrer">💬 Chamar no WhatsApp</a>`;
     }
+    function fotoRecadoHtml(val, classeExtra) {
+        const url = String((val && val.fotoUrl) || '');
+        if (!url.startsWith('https://res.cloudinary.com/')) return '';
+        return `<a href="${escaparHtml(url)}" target="_blank" rel="noopener noreferrer"><img class="foto-recado ${classeExtra || ''}" src="${escaparHtml(url)}" alt="Foto do recado" loading="lazy"></a>`;
+    }
+    function limparFotoRecado() {
+        fotoRecadoBlob = null;
+        if (fotoPreviewUrl) URL.revokeObjectURL(fotoPreviewUrl);
+        fotoPreviewUrl = null;
+        document.getElementById('user-foto').value = '';
+        document.getElementById('foto-preview').removeAttribute('src');
+        document.getElementById('foto-preview-wrap').style.display = 'none';
+    }
+    async function prepararFotoRecado(arquivo) {
+        if (!arquivo || !arquivo.type.startsWith('image/')) throw new Error('arquivo-invalido');
+        if (arquivo.size > 15 * 1024 * 1024) throw new Error('arquivo-grande');
+        const bitmap = await createImageBitmap(arquivo);
+        const escala = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+        canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        if (bitmap.close) bitmap.close();
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+        if (!blob || blob.size > 600 * 1024) throw new Error('foto-grande');
+        return blob;
+    }
+    document.getElementById('user-foto').addEventListener('change', async (evento) => {
+        const arquivo = evento.target.files && evento.target.files[0];
+        if (!arquivo) return;
+        limparErroFormulario();
+        try {
+            fotoRecadoBlob = await prepararFotoRecado(arquivo);
+            if (fotoPreviewUrl) URL.revokeObjectURL(fotoPreviewUrl);
+            fotoPreviewUrl = URL.createObjectURL(fotoRecadoBlob);
+            document.getElementById('foto-preview').src = fotoPreviewUrl;
+            document.getElementById('foto-preview-wrap').style.display = 'block';
+        } catch (e) {
+            limparFotoRecado();
+            mostrarErroFormulario('⚠️ Não consegui usar essa foto. Escolha uma imagem menor ou outra foto.');
+        }
+    });
+    document.getElementById('btn-remover-foto').addEventListener('click', limparFotoRecado);
     function idsDenunciados() {
         try { return JSON.parse(localStorage.getItem('mapchat_denunciados') || '[]'); }
         catch (e) { return []; }
@@ -396,7 +458,14 @@
         });
     });
 
-    window.apagarPin = async (id) => { if (!usuarioAdmin) return; if(confirm("Apagar permanentemente?")) await deleteDoc(doc(db, "pins", id)); };
+    window.apagarPin = async (id) => {
+        if (!usuarioAdmin || !confirm("Apagar permanentemente?")) return;
+        const item = recadosCache.find((r) => r.id === id);
+        await deleteDoc(doc(db, "pins", id));
+        if (item && item.val.fotoPath) {
+            alert('Recado apagado. Para apagar a foto de vez, exclua "' + item.val.fotoPath + '" no painel do Cloudinary.');
+        }
+    };
 
     window.darLike = async (id) => {
         let curtidos = JSON.parse(localStorage.getItem('mapchat_curtidos') || '[]');
@@ -461,6 +530,20 @@
             };
 
             try {
+                if (fotoRecadoBlob) {
+                    btn.innerText = "ENVIANDO FOTO...";
+                    const formularioFoto = new FormData();
+                    formularioFoto.append('file', fotoRecadoBlob, 'recado.jpg');
+                    formularioFoto.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+                    const respostaFoto = await fetch(
+                        'https://api.cloudinary.com/v1_1/' + CLOUDINARY_CLOUD_NAME + '/image/upload',
+                        { method: 'POST', body: formularioFoto }
+                    );
+                    if (!respostaFoto.ok) throw new Error('upload-foto');
+                    const fotoEnviada = await respostaFoto.json();
+                    dados.fotoPath = fotoEnviada.public_id;
+                    dados.fotoUrl = fotoEnviada.secure_url;
+                }
                 await addDoc(collection(db, "pins"), dados);
                 fetch(URL_PLANILHA, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dados, timestamp: new Date().toISOString() }) });
                 localStorage.setItem('mapchat_limit', JSON.stringify({ data: hoje, qtd: limitInfo.data === hoje ? limitInfo.qtd + 1 : 1 }));
@@ -471,6 +554,7 @@
                 lbCom.className = "status-badge status-off";
                 document.getElementById('user-msg').value = "";
                 document.getElementById('char-count').innerText = "0 / 150";
+                limparFotoRecado();
                 fecharFormulario();
             } catch (err) {
                 mostrarErroFormulario('⚠️ Não foi possível publicar agora. Confira sua internet e tente de novo.');
@@ -542,6 +626,7 @@
                 marker.bindPopup(
                     `<span class="cat-badge" style="background:${cat.cor}">${cat.icone} ${cat.rotulo}</span><br>` +
                     `<b>${escaparHtml(val.nome || 'Anônimo')}</b><p>${escaparHtml(val.recado || '')}</p>` +
+                    fotoRecadoHtml(val, 'foto-popup') +
                     whatsappPublicoHtml(val) +
                     `<br><button class="acao-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${Number(val.likes) || 0}</button>`
                 );
@@ -566,6 +651,7 @@
                     <span class="cat-badge" style="background:${cat.cor}">${cat.icone} ${cat.rotulo}</span><br>
                     <strong>${escaparHtml(val.nome || 'Anônimo')}</strong>
                     <p>${escaparHtml(val.recado || '')}</p>
+                    ${fotoRecadoHtml(val)}
                     ${whatsappPublicoHtml(val)}
                     <div class="card-actions">
                         <button class="acao-btn" onclick="darLike('${id}')">${jaCurti ? '❤️' : '🤍'} ${Number(val.likes) || 0}</button>

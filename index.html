@@ -111,7 +111,7 @@
             <option value="evento">🎉 Evento</option>
             <option value="comercio">⭐ Comércio</option>
         </select>
-        <textarea id="user-msg" placeholder="O que está acontecendo aqui?" rows="3" maxlength="150" oninput="document.getElementById('char-count').innerText = this.value.length + ' / 150'"></textarea>
+        <textarea id="user-msg" placeholder="O que está acontecendo aqui?" rows="5" maxlength="150" style="min-height:140px;flex:none" oninput="document.getElementById('char-count').innerText = this.value.length + ' / 150'"></textarea>
         <div style="font-size: 11px; color: #999; text-align: right;" id="char-count">0 / 150</div>
         <label class="foto-picker" for="user-foto">📷 Adicionar uma foto (opcional)</label>
         <input type="file" id="user-foto" accept="image/*" style="display:none;">
@@ -558,7 +558,7 @@
                 limparFotoRecado();
                 fecharFormulario();
             } catch (err) {
-                mostrarErroFormulario('⚠️ Não foi possível publicar agora. Confira sua internet e tente de novo.');
+                mostrarErroFormulario('⚠️ Não foi possível publicar agora. Confira sua internet e tente de novo. (' + (err && (err.code || err.message) ? (err.code || err.message) : 'erro') + ')');
             }
             restaurarBotao();
         }, (erroGeo) => {
